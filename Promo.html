@@ -5,7 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Promo - Who claimed my promotion?</title>
 <meta name="claude:search" content="A promotion claim checker. You upload a customer list and a sales or POS export in Excel, and it matches them by phone number to show which customers came back to claim a promotion. It shows totals, a claim rate and a customer table marked Yes, No or Check, and downloads an Excel report. Files are processed in the browser.">
-<link rel="icon" href="data:,">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f766e">
+<script>
+  // Installable app + offline use (only on the GitHub Pages site)
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.io$/.test(location.hostname)) {
+    try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
+  }
+</script>
 <script src="lib/xlsx.full.min.js"></script>
 <script src="lib/promo-core.js"></script>
 <style>
