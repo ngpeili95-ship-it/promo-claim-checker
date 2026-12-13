@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Promo - Who claimed my promotion?</title>
+<meta name="claude:search" content="A promotion claim checker. You upload a customer list and a sales or POS export in Excel, and it matches them by phone number to show which customers came back to claim a promotion. It shows totals, a claim rate and a customer table marked Yes, No or Check, and downloads an Excel report. Files are processed in the browser.">
+<link rel="icon" href="data:,">
+<script src="lib/xlsx.full.min.js"></script>
+<script src="lib/promo-core.js"></script>
+<style>
+  :root { --ink:#1d2433; --muted:#5f6b7a; --line:#dde2e8; --bg:#f5f7f9; --card:#fff; --brand:#0f766e; --brand-soft:#e6f4f2;
+          --yes:#15803d; --yes-bg:#e8f6ec; --no:#b42318; --no-bg:#fdecea; --chk:#a15c07; --chk-bg:#fdf3e1; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 "Segoe UI", system-ui, sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:var(--brand); color:#fff; padding:18px 28px; }
+  header h1 { margin:0; font-size:22px; letter-spacing:.3px; }
+  header p { margin:2px 0 0; opacity:.9; font-size:14px; }
+  main { max-width:1080px; margin:0 auto; padding:22px 20px 60px; }
+  .step { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+  .step h2 { margin:0 0 4px; font-size:16px; display:flex; align-items:center; gap:10px; }
+  .num { width:26px; height:26px; border-radius:50%; background:var(--brand); color:#fff; display:inline-grid; place-items:center; font-size:13px; }
+  .hint { color:var(--muted); font-size:13px; margin:0 0 12px; }
+  .row { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end; }
+  label { display:flex; flex-direction:column; font-size:13px; color:var(--muted); gap:4px; }
+  input[type=text], input[type=date], select { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:6px; min-width:180px; color:var(--ink); background:#fff; }
+  .drop { border:2px dashed var(--line); border-radius:8px; padding:16px; text-align:center; color:var(--muted); cursor:pointer; background:#fafbfc; }
+  .drop.ok { border-color:var(--brand); background:var(--brand-soft); color:var(--ink); }
+  .drop input { display:none; }
+  .maps { margin-top:12px; }
+  button { font:inherit; border:0; border-radius:6px; padding:9px 16px; cursor:pointer; }
+  .primary { background:var(--brand); color:#fff; font-weight:600; }
+  .primary:disabled { background:#9fb8b5; cursor:not-allowed; }
+  .ghost { background:#fff; border:1px solid var(--line); color:var(--ink); }
+  .msg { padding:10px 12px; border-radius:6px; font-size:14px; margin-top:10px; }
+  .msg.err { background:var(--no-bg); color:var(--no); }
+  .msg.warn { background:var(--chk-bg); color:var(--chk); }
+  .msg.info { background:var(--brand-soft); color:var(--brand); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin:8px 0 14px; }
+  .card { border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  .card .k { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.4px; }
+  .card .v { font-size:28px; font-weight:700; }
+  .card.yes .v { color:var(--yes); } .card.no .v { color:var(--no); } .card.chk .v { color:var(--chk); }
+  .tabs { display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap; }
+  .tabs button { background:#fff; border:1px solid var(--line); padding:6px 12px; font-size:13px; }
+  .tabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .tablewrap { max-height:420px; overflow:auto; border:1px solid var(--line); border-radius:8px; }
+  table { border-collapse:collapse; width:100%; font-size:13.5px; }
+  th { position:sticky; top:0; background:#eef1f4; text-align:left; padding:8px 10px; font-weight:600; }
+  td { padding:7px 10px; border-top:1px solid var(--line); vertical-align:top; }
+  .pill { display:inline-block; padding:1px 9px; border-radius:20px; font-weight:600; font-size:12.5px; }
+  .pill.Yes { background:var(--yes-bg); color:var(--yes); } .pill.No { background:var(--no-bg); color:var(--no); } .pill.Check { background:var(--chk-bg); color:var(--chk); }
+  .hidden { display:none; }
+  .foot { color:var(--muted); font-size:12.5px; margin-top:24px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Promo</h1>
+  <p>Find out which customers came back to claim your promotion. Your files stay on this computer and are never uploaded.</p>
+</header>
+<main>
+
+  <section class="step">
+    <h2><span class="num">1</span>Promotion details</h2>
+    <p class="hint">Only purchases made between these dates (inclusive) count as a claim.</p>
+    <div class="row">
+      <label>Promotion name<input type="text" id="promoName" placeholder="e.g. Dec Vitamin C 20% Off"></label>
+      <label>Start date<input type="date" id="start"></label>
+      <label>End date<input type="date" id="end"></label>
+    </div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">2</span>Customer list (who received the promotion)</h2>
+    <p class="hint">Excel file (.xlsx, .xls or .csv) with at least a customer name and contact number column. The first sheet is used.</p>
+    <label class="drop" id="custDrop"><input type="file" id="custFile" accept=".xlsx,.xls,.csv"><span>Click to choose the customer list</span></label>
+    <div class="maps hidden" id="custMaps">
+      <div class="row">
+        <label>Customer name column<select id="cName"></select></label>
+        <label>Contact number column<select id="cPhone"></select></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">3</span>Sales / POS export (who came back)</h2>
+    <p class="hint">Excel export of sales covering the promotion period. It needs the customer contact number and the sale date on each row.</p>
+    <label class="drop" id="salesDrop"><input type="file" id="salesFile" accept=".xlsx,.xls,.csv"><span>Click to choose the sales export</span></label>
+    <div class="maps hidden" id="salesMaps">
+      <div class="row">
+        <label>Contact number column<select id="sPhone"></select></label>
+        <label>Sale date column<select id="sDate"></select></label>
+        <label>Receipt no. column (optional)<select id="sReceipt"></select></label>
+      </div>
+      <p class="hint" style="margin-top:14px">What counts as a claim?</p>
+      <div class="row">
+        <label>Rule<select id="ruleMode">
+          <option value="any">Any purchase during the promotion period</option>
+          <option value="text">Only purchases where a column contains a word or code</option>
+        </select></label>
+        <label class="ruleText hidden">Column<select id="ruleCol"></select></label>
+        <label class="ruleText hidden">Contains (not case-sensitive)<input type="text" id="ruleText" placeholder="e.g. XMAS20"></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">4</span>Check the result</h2>
+    <p class="hint">Nothing is saved until you press Download. Your original files are never changed.</p>
+    <button class="primary" id="runBtn" disabled>Check who claimed</button>
+    <div id="runMsg"></div>
+    <div id="results" class="hidden">
+      <div class="cards">
+        <div class="card"><div class="k">Received promo</div><div class="v" id="kSent">0</div></div>
+        <div class="card yes"><div class="k">Claimed</div><div class="v" id="kYes">0</div></div>
+        <div class="card no"><div class="k">Not claimed</div><div class="v" id="kNo">0</div></div>
+        <div class="card chk"><div class="k">Cannot check</div><div class="v" id="kChk">0</div></div>
+        <div class="card"><div class="k">Claim rate</div><div class="v" id="kRate">0%</div></div>
+      </div>
+      <div class="tabs" id="tabs">
+        <button data-f="all" class="on">All</button><button data-f="Yes">Claimed</button><button data-f="No">Not claimed</button><button data-f="Check">Cannot check</button>
+      </div>
+      <div class="tablewrap"><table><thead><tr><th>No.</th><th>Customer Name</th><th>Contact Number</th><th>Claimed?</th><th>First Claim Date</th><th>Visits</th><th>Note</th></tr></thead><tbody id="tbody"></tbody></table></div>
+      <div id="extraMsg"></div>
+      <div class="row" style="margin-top:14px">
+        <button class="primary" id="dlBtn">Download Excel report</button>
+        <span class="hint" id="dlName" style="margin:0"></span>
+      </div>
+    </div>
+  </section>
+
+  <p class="foot">Promo · Phone numbers are matched after cleaning (+60, 60, dashes and spaces removed). Text dates are read as DD/MM/YYYY.</p>
+</main>
+
+<script>
+(function () {
+  var P = window.PromoCore;
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { cust: null, sales: null, custFile: '', salesFile: '', result: null, filter: 'all' };
+
+  // Default period: the last 7 days
+  var today = new Date();
+  var iso = function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+  $('end').value = iso(today);
+  $('start').value = iso(new Date(today.getTime() - 6 * 86400000));
+  try { var saved = JSON.parse(localStorage.getItem('promo.settings') || '{}'); if (saved.ruleText) $('ruleText').value = saved.ruleText; } catch (e) {}
+
+  function fillSelect(sel, headers, chosen, optional) {
+    sel.innerHTML = '';
+    if (optional) sel.add(new Option('(none)', '-1'));
+    headers.forEach(function (h, i) { sel.add(new Option(h || ('Column ' + (i + 1)), String(i))); });
+    if (chosen >= 0) sel.value = String(chosen); else if (!optional) sel.value = '';
+  }
+
+  function readFile(file, cb) {
+    var r = new FileReader();
+    r.onload = function (e) {
+      try { cb(null, XLSX.read(new Uint8Array(e.target.result), { type: 'array', cellDates: false })); }
+      catch (err) { cb(err); }
+    };
+    r.readAsArrayBuffer(file);
+  }
+
+  function loadCustomer(wb, name) {
+    state.cust = P.readTable(wb); state.custFile = name;
+    var m = P.guessCustomerMap(state.cust);
+    fillSelect($('cName'), state.cust.headers, m.name, false);
+    fillSelect($('cPhone'), state.cust.headers, m.phone, false);
+    $('custMaps').classList.remove('hidden');
+    $('custDrop').classList.add('ok');
+    $('custDrop').querySelector('span').textContent = name + ' · ' + filled(state.cust) + ' rows (sheet "' + state.cust.sheetName + '")';
+    ready();
+  }
+  function loadSales(wb, name) {
+    state.sales = P.readTable(wb); state.salesFile = name;
+    var m = P.guessSalesMap(state.sales);
+    fillSelect($('sPhone'), state.sales.headers, m.phone, false);
+    fillSelect($('sDate'), state.sales.headers, m.date, false);
+    fillSelect($('sReceipt'), state.sales.headers, m.receipt, true);
+    fillSelect($('ruleCol'), state.sales.headers, m.detail, false);
+    $('salesMaps').classList.remove('hidden');
+    $('salesDrop').classList.add('ok');
+    $('salesDrop').querySelector('span').textContent = name + ' · ' + filled(state.sales) + ' rows (sheet "' + state.sales.sheetName + '")';
+    ready();
+  }
+  window.PromoApp = { loadCustomer: loadCustomer, loadSales: loadSales }; // used by the test run
+
+  $('custFile').onchange = function () { var f = this.files[0]; if (!f) return; readFile(f, function (err, wb) { if (err) return showMsg('runMsg', 'err', 'Could not open ' + f.name + ': ' + err.message); loadCustomer(wb, f.name); }); };
+  $('salesFile').onchange = function () { var f = this.files[0]; if (!f) return; readFile(f, function (err, wb) { if (err) return showMsg('runMsg', 'err', 'Could not open ' + f.name + ': ' + err.message); loadSales(wb, f.name); }); };
+  $('ruleMode').onchange = function () { document.querySelectorAll('.ruleText').forEach(function (el) { el.classList.toggle('hidden', $('ruleMode').value !== 'text'); }); };
+
+  function filled(t) { return t.rows.filter(function (r) { return r.cells.some(function (c) { return String(c).trim() !== ''; }); }).length; }
+  function ready() { $('runBtn').disabled = !(state.cust && state.sales); }
+  function showMsg(id, kind, html) { $(id).innerHTML = html ? '<div class="msg ' + kind + '">' + html + '</div>' : ''; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function num(id) { var v = $(id).value; return v === '' ? -1 : +v; }
+
+  $('runBtn').onclick = function () {
+    var problems = [];
+    if (!$('start').value || !$('end').value) problems.push('Enter the promotion start and end dates.');
+    else if ($('start').value > $('end').value) problems.push('The start date is after the end date.');
+    if (num('cPhone') < 0) problems.push('Choose the contact number column for the customer list.');
+    if (num('sPhone') < 0) problems.push('Choose the contact number column for the sales export.');
+    if (num('sDate') < 0) problems.push('Choose the sale date column for the sales export.');
+    var useRule = $('ruleMode').value === 'text';
+    if (useRule && !$('ruleText').value.trim()) problems.push('Type the word or code that marks a promotion purchase, or choose "Any purchase".');
+    if (problems.length) { $('results').classList.add('hidden'); return showMsg('runMsg', 'err', problems.join('<br>')); }
+
+    var settings = { promoName: $('promoName').value.trim(), startIso: $('start').value, endIso: $('end').value,
+      ruleColumn: useRule ? num('ruleCol') : -1, ruleText: useRule ? $('ruleText').value.trim() : '' };
+    localStorage.setItem('promo.settings', JSON.stringify({ ruleText: settings.ruleText }));
+    var res = P.run(state.cust, { name: num('cName'), phone: num('cPhone') }, state.sales,
+      { phone: num('sPhone'), date: num('sDate'), receipt: num('sReceipt') }, settings);
+    state.result = res;
+    render(res);
+  };
+
+  function render(res) {
+    var s = res.summary;
+    $('kSent').textContent = s.sent; $('kYes').textContent = s.claimed; $('kNo').textContent = s.notClaimed;
+    $('kChk').textContent = s.check; $('kRate').textContent = (s.rate * 100).toFixed(1) + '%';
+    var warn = [];
+    if (res.stats.inPeriod === 0) warn.push('No sales in the export fall between ' + P.fmtDate(res.start) + ' and ' + P.fmtDate(res.end) + '. Check the dates and the sale date column.');
+    if (res.stats.badDate) warn.push(res.stats.badDate + ' sales row(s) had an unreadable date and were not counted.');
+    if (s.check) warn.push(s.check + ' customer(s) are marked "Check" (missing/invalid phone or a sale with an unreadable date). See the Note column.');
+    var dup = res.issues.filter(function (i) { return /Same phone/.test(i[2]); }).length;
+    if (dup) warn.push(dup + ' customer row(s) share a phone number with another row. Both are kept, so please confirm.');
+    var html = warn.length ? '<div class="msg warn"><b>Please review:</b><br>' + warn.join('<br>') + '</div>' : '';
+    html += '<div class="msg info">' + res.notOnList.length + ' buyer(s) in this period were not on your customer list (listed in the report, not counted as claims). ' +
+      'Sales rows read: ' + res.stats.salesRows + ', in period: ' + res.stats.inPeriod + ', counted as claims: ' + res.stats.qualifying +
+      (res.stats.ruleSkipped ? ', skipped by your claim rule: ' + res.stats.ruleSkipped : '') + '.</div>';
+    $('extraMsg').innerHTML = html;
+    showMsg('runMsg', '', '');
+    $('dlName').textContent = P.fileName(res.settings.promoName, iso(new Date()));
+    $('results').classList.remove('hidden');
+    drawTable();
+  }
+
+  function drawTable() {
+    var rows = state.result.customers.filter(function (c) { return state.filter === 'all' || c.status === state.filter; });
+    $('tbody').innerHTML = rows.map(function (c) {
+      var i = state.result.customers.indexOf(c) + 1;
+      return '<tr><td>' + i + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.phoneShown) + '</td><td><span class="pill ' + c.status + '">' + c.status +
+        '</span></td><td>' + P.fmtDate(c.firstDate) + '</td><td>' + (c.visits || '') + '</td><td>' + esc(c.note) + '</td></tr>';
+    }).join('') || '<tr><td colspan="7" style="color:#5f6b7a">No customers in this group.</td></tr>';
+  }
+  $('tabs').onclick = function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    state.filter = b.dataset.f;
+    this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    drawTable();
+  };
+
+  $('dlBtn').onclick = function () {
+    var res = state.result, now = new Date();
+    var ruleText = res.settings.ruleText ? 'Purchase in period where "' + state.sales.headers[res.settings.ruleColumn] + '" contains "' + res.settings.ruleText + '"' : 'Any purchase in the promotion period';
+    var wb = P.buildWorkbook(res, { createdText: P.fmtDate(+iso(now).replace(/-/g, '')) + ' ' + now.toTimeString().slice(0, 5) + ' (this PC time)',
+      customerFile: state.custFile, salesFile: state.salesFile, ruleText: ruleText });
+    var name = P.fileName(res.settings.promoName, iso(now));
+    if (!window.claude) { XLSX.writeFile(wb, name); return; } // opened from this PC
+    // Published on claude.ai: downloads go through Claude's save prompt
+    var msg = $('dlName');
+    msg.textContent = 'Preparing ' + name + '...';
+    var buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    window.claude.use('downloads').then(function (d) {
+      if (!d) { msg.textContent = 'Download is not available in this view. Open the page on claude.ai in a browser.'; return; }
+      return d.save({ filename: name, data: new Blob([buf]) }).then(function () {
+        msg.textContent = 'Saved ' + name;
+      });
+    }).catch(function (e) {
+      var c = e && e.code;
+      msg.textContent = c === 'declined' ? 'Download cancelled.' : c === 'rate_limited' ? 'A save prompt is already open. Try again in a moment.' : 'Could not save the file (' + (c || 'error') + ').';
+    });
+  };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+# Real customer and sales files must never be uploaded
+Input/
+*.tmp
+~$*
